@@ -20,6 +20,14 @@ export default {
           'text-muted': '#7a7a9a',
         },
       },
+      boxShadow: {
+        mac: '0 20px 50px -12px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.04)',
+        'mac-sm': '0 8px 24px -8px rgba(0,0,0,0.4)',
+        'mac-inset': 'inset 0 1px 0 0 rgba(255,255,255,0.05)',
+      },
+      backdropBlur: {
+        mac: '40px',
+      },
       animation: {
         'fade-in': 'fadeIn 0.4s ease forwards',
         'slide-in': 'slideIn 0.3s ease forwards',

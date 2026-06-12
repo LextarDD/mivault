@@ -15,13 +15,20 @@ export default function Sidebar({ collapsed, onToggle }) {
   return (
     <aside
       className={`
-        relative flex flex-col h-full bg-vault-surface border-r border-vault-border
+        relative flex flex-col h-full bg-vault-surface/50 backdrop-blur-mac border-r border-white/[0.06]
         transition-all duration-300 ease-in-out
         ${collapsed ? 'w-16' : 'w-60'}
       `}
     >
+      {/* Traffic lights (window controls) */}
+      <div className={`flex items-center gap-2 px-4 pt-4 ${collapsed ? 'justify-center' : ''}`}>
+        <span className="traffic-dot bg-[#ff5f57]" />
+        <span className="traffic-dot bg-[#febc2e]" />
+        <span className="traffic-dot bg-[#28c840]" />
+      </div>
+
       {/* Logo */}
-      <div className={`flex items-center gap-3 px-4 py-5 border-b border-vault-border ${collapsed ? 'justify-center' : ''}`}>
+      <div className={`flex items-center gap-3 px-4 pt-3 pb-5 mb-1 border-b border-white/[0.05] ${collapsed ? 'justify-center' : ''}`}>
         <span className="text-xl shrink-0">🔐</span>
         {!collapsed && (
           <span className="font-display text-xl text-vault-gold tracking-wide whitespace-nowrap">
@@ -31,31 +38,31 @@ export default function Sidebar({ collapsed, onToggle }) {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 py-4 space-y-1 px-2">
+      <nav className="flex-1 py-2 space-y-0.5 px-2">
         {NAV.map(({ to, icon: Icon, label }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             className={({ isActive }) => `
-              flex items-center gap-3 px-3 py-2.5 rounded-lg
-              font-body text-sm transition-all duration-200 group
+              flex items-center gap-3 px-3 py-2 rounded-lg
+              font-body text-sm transition-all duration-150 group
               ${isActive
-                ? 'bg-vault-gold/10 text-vault-gold border border-vault-gold/20'
-                : 'text-vault-text-muted hover:bg-vault-border hover:text-vault-text'
+                ? 'bg-gradient-to-b from-vault-gold/20 to-vault-gold/[0.07] text-vault-gold shadow-[0_1px_0_rgba(255,255,255,0.06)_inset,0_0_0_1px_rgba(201,168,76,0.15)]'
+                : 'text-vault-text-muted hover:bg-white/[0.05] hover:text-vault-text'
               }
               ${collapsed ? 'justify-center' : ''}
             `}
             title={collapsed ? label : undefined}
           >
-            <Icon size={18} className="shrink-0" />
+            <Icon size={17} className="shrink-0" />
             {!collapsed && <span className="whitespace-nowrap">{label}</span>}
           </NavLink>
         ))}
       </nav>
 
       {/* Footer */}
-      <div className="border-t border-vault-border px-2 py-3 space-y-1">
+      <div className="border-t border-white/[0.05] px-2 py-3 space-y-1">
         {!collapsed && (
           <p className="px-3 text-xs text-vault-text-muted truncate font-body mb-2">
             {user?.email}
@@ -64,9 +71,9 @@ export default function Sidebar({ collapsed, onToggle }) {
         <button
           onClick={signOut}
           title={collapsed ? 'Cerrar sesión' : undefined}
-          className={`flex items-center gap-3 px-3 py-2.5 rounded-lg w-full
-            text-vault-text-muted hover:bg-red-900/20 hover:text-red-400
-            font-body text-sm transition-all duration-200
+          className={`flex items-center gap-3 px-3 py-2 rounded-lg w-full
+            text-vault-text-muted hover:bg-red-500/10 hover:text-red-400
+            font-body text-sm transition-all duration-150
             ${collapsed ? 'justify-center' : ''}
           `}
         >
@@ -78,8 +85,8 @@ export default function Sidebar({ collapsed, onToggle }) {
       {/* Toggle button */}
       <button
         onClick={onToggle}
-        className="absolute -right-3 top-7 w-6 h-6 rounded-full
-          bg-vault-border border border-vault-border
+        className="absolute -right-3 top-16 w-6 h-6 rounded-full
+          bg-vault-surface border border-white/[0.08] shadow-mac-sm
           flex items-center justify-center
           text-vault-text-muted hover:text-vault-gold hover:border-vault-gold/40
           transition-all duration-200 z-10"

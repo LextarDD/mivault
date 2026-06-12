@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useExpenses } from '../hooks/useExpenses'
 import { useCategories } from '../hooks/useCategories'
 import { supabase } from '../lib/supabase'
@@ -146,6 +146,9 @@ export default function History() {
   const { user } = useAuth()
   const [month, setMonth]           = useState(now.getMonth() + 1)
   const [year, setYear]             = useState(now.getFullYear())
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [minAmount, setMinAmount]   = useState('')
+  const [maxAmount, setMaxAmount]   = useState('')
   const [editingId, setEditingId]   = useState(null)
   const [editValues, setEditValues] = useState({})
 
@@ -160,8 +163,40 @@ export default function History() {
   const [importResult, setImportResult]   = useState(null)
   const [showBankImport, setShowBankImport] = useState(false)
 
-  const { expenses, total, loading, updateExpense, deleteExpense, refetch } = useExpenses({ month, year })
-  const { categories } = useCategories()
+  const { expenses, loading, updateExpense, deleteExpense, refetch } = useExpenses({ month, year })
+  const { categories, tree } = useCategories()
+
+  // Lista de categorías aplanada con profundidad, para el selector con jerarquía
+  const flattenTree = (nodes, depth = 0) =>
+    nodes.flatMap(n => [{ ...n, depth }, ...flattenTree(n.children, depth + 1)])
+  const categoryOptions = useMemo(() => flattenTree(tree), [tree])
+
+  // IDs de una categoría + todas sus descendientes (para incluir subcategorías al filtrar)
+  const getDescendantIds = (id) => {
+    const ids = [id]
+    const collect = (parentId) => {
+      categories.filter(c => c.parent_id === parentId).forEach(c => { ids.push(c.id); collect(c.id) })
+    }
+    collect(id)
+    return ids
+  }
+  const categoryIds = useMemo(
+    () => categoryFilter ? new Set(getDescendantIds(categoryFilter)) : null,
+    [categoryFilter, categories]
+  )
+
+  // ── Filtrado: categoría + rango de importe ────────────────────────────────
+  const filteredExpenses = useMemo(() => expenses.filter(e => {
+    if (categoryIds && !categoryIds.has(e.category_id)) return false
+    const amount = Number(e.amount)
+    if (minAmount !== '' && amount < Number(minAmount)) return false
+    if (maxAmount !== '' && amount > Number(maxAmount)) return false
+    return true
+  }), [expenses, categoryIds, minAmount, maxAmount])
+
+  const filteredTotal = filteredExpenses.reduce((s, e) => s + Number(e.amount), 0)
+  const hasActiveFilters = categoryFilter !== '' || minAmount !== '' || maxAmount !== ''
+  const clearFilters = () => { setCategoryFilter(''); setMinAmount(''); setMaxAmount('') }
 
   // ── Edición ────────────────────────────────────────────────────────────────
   const startEdit = (e) => {
@@ -288,7 +323,8 @@ export default function History() {
         <div>
           <h1 className="font-display text-3xl text-vault-text">Historial de gastos</h1>
           <p className="text-vault-text-muted text-sm mt-1 font-body">
-            {expenses.length} gastos · Total {fmt(total)}
+            {filteredExpenses.length} gastos · Total {fmt(filteredTotal)}
+            {hasActiveFilters && <span className="text-vault-gold"> · filtrado</span>}
           </p>
         </div>
 
@@ -312,7 +348,7 @@ export default function History() {
             <Trash2 size={14} /> Borrar todo
           </button>
 
-          {/* Filtros */}
+          {/* Filtros de período */}
           <select value={month} onChange={e => setMonth(Number(e.target.value))} className="vault-input w-auto capitalize">
             {MONTHS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
@@ -322,13 +358,68 @@ export default function History() {
         </div>
       </div>
 
+      {/* Filtros de categoría e importe */}
+      <div className="vault-card flex items-center gap-3 flex-wrap py-4">
+        <div>
+          <label className="vault-label">Categoría</label>
+          <select
+            value={categoryFilter}
+            onChange={e => setCategoryFilter(e.target.value)}
+            className="vault-input w-auto min-w-[12rem]"
+          >
+            <option value="">Todas las categorías</option>
+            {categoryOptions.map(c => (
+              <option key={c.id} value={c.id}>
+                {' '.repeat(c.depth * 2)}{c.icon} {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="vault-label">Importe mínimo</label>
+          <input
+            type="number" step="0.01" min="0" placeholder="0,00"
+            value={minAmount} onChange={e => setMinAmount(e.target.value)}
+            className="vault-input w-28 font-mono text-sm"
+          />
+        </div>
+
+        <div className="text-vault-text-muted self-end pb-2.5 font-body text-sm">–</div>
+
+        <div>
+          <label className="vault-label">Importe máximo</label>
+          <input
+            type="number" step="0.01" min="0" placeholder="Sin límite"
+            value={maxAmount} onChange={e => setMaxAmount(e.target.value)}
+            className="vault-input w-28 font-mono text-sm"
+          />
+        </div>
+
+        {hasActiveFilters && (
+          <button onClick={clearFilters} className="vault-btn-ghost flex items-center gap-1.5 self-end mb-0.5">
+            <X size={14} /> Limpiar filtros
+          </button>
+        )}
+
+        <div className="ml-auto self-end mb-0.5 text-right">
+          <p className="vault-label">Total</p>
+          <p className="font-mono text-lg text-vault-gold">{fmt(filteredTotal)}</p>
+        </div>
+      </div>
+
       <div className="gold-line" />
 
       {/* Tabla */}
-      {expenses.length === 0 ? (
+      {filteredExpenses.length === 0 ? (
         <div className="vault-card flex flex-col items-center justify-center py-16 text-vault-text-muted">
           <span className="text-4xl mb-3">🗂️</span>
-          <p className="font-body">No hay gastos en este período</p>
+          <p className="font-body">
+            {hasActiveFilters ? 'Ningún gasto coincide con los filtros' : 'No hay gastos en este período'}
+          </p>
+          {hasActiveFilters && (
+            <button onClick={clearFilters} className="vault-btn-ghost text-xs mt-2">Limpiar filtros</button>
+          )}
         </div>
       ) : (
         <div className="vault-card p-0 overflow-hidden">
@@ -343,7 +434,7 @@ export default function History() {
               </tr>
             </thead>
             <tbody>
-              {expenses.map((e) => (
+              {filteredExpenses.map((e) => (
                 <tr key={e.id} className="border-b border-vault-border/50 hover:bg-vault-border/20 transition-colors group">
                   {editingId === e.id ? (
                     <>

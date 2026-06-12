@@ -17,7 +17,9 @@ export function useExpenses(filters = {}) {
       .select('*, categories(id, name, color, icon)')
       .order('date', { ascending: false })
 
-    if (filters.month && filters.year) {
+    if (filters.from && filters.to) {
+      query = query.gte('date', filters.from).lte('date', filters.to)
+    } else if (filters.month && filters.year) {
       const from = `${filters.year}-${String(filters.month).padStart(2, '0')}-01`
       const to   = new Date(filters.year, filters.month, 0).toISOString().split('T')[0]
       query = query.gte('date', from).lte('date', to)
@@ -33,7 +35,7 @@ export function useExpenses(filters = {}) {
     setLoading(false)
   }
 
-  useEffect(() => { fetch() }, [user, filters.month, filters.year, filters.category_id])
+  useEffect(() => { fetch() }, [user, filters.month, filters.year, filters.from, filters.to, filters.category_id])
 
   const addExpense = async ({ category_id, amount, description, date, is_recurring }) => {
     const { error } = await supabase

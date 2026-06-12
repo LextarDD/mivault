@@ -35,7 +35,7 @@ const CHART_TYPES = [
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null
   return (
-    <div className="bg-vault-surface border border-vault-border rounded-xl p-3 shadow-xl">
+    <div className="bg-vault-surface/90 backdrop-blur-xl border border-white/[0.08] rounded-xl p-3 shadow-mac-sm">
       {label && <p className="text-xs text-vault-text-muted font-body mb-2 capitalize">{label}</p>}
       {payload.map((p, i) => (
         <div key={i} className="flex items-center gap-2 text-sm font-body">
@@ -61,7 +61,7 @@ function CategoryFilterNode({ node, checked, onToggle, depth = 0, getTotal }) {
     <div className={depth > 0 ? 'ml-4' : ''}>
       <div
         className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer
-          transition-colors hover:bg-vault-border/40 group
+          transition-colors hover:bg-white/[0.05] group
           ${isChecked ? '' : 'opacity-50'}`}
         onClick={() => onToggle(node.id)}
       >
@@ -116,6 +116,17 @@ export default function Dashboard() {
 
   const { expenses, total, loading } = useExpenses({ month, year })
   const { tree, categories, getPath } = useCategories()
+
+  // Rango de 6 meses que termina en el mes seleccionado (para gráficas históricas)
+  const historicalFrom = useMemo(() =>
+    format(startOfMonth(subMonths(new Date(year, month - 1, 1), 5)), 'yyyy-MM-dd'),
+    [month, year]
+  )
+  const historicalTo = useMemo(() =>
+    format(endOfMonth(new Date(year, month - 1, 1)), 'yyyy-MM-dd'),
+    [month, year]
+  )
+  const { expenses: historicalExpenses } = useExpenses({ from: historicalFrom, to: historicalTo })
 
   // Totales por categoría (id → amount)
   const totalsByCategory = useMemo(() => {
@@ -191,27 +202,33 @@ export default function Dashboard() {
     return Object.values(map).sort((a, b) => b.value - a.value)
   }, [filteredExpenses, categories])
 
-  // Datos para gráfica de línea/apilada — últimos 6 meses
+  // Datos para gráfica de línea/apilada — 6 meses históricos hasta el mes seleccionado
   const monthlyData = useMemo(() => {
     const months = Array.from({ length: 6 }, (_, i) => {
       const d = subMonths(new Date(year, month - 1, 1), 5 - i)
       return {
-        key: format(d, 'yyyy-MM'),
         label: format(d, 'MMM', { locale: es }),
         from: format(startOfMonth(d), 'yyyy-MM-dd'),
         to: format(endOfMonth(d), 'yyyy-MM-dd'),
       }
     })
 
-    // Agrupar gastos del período completo (necesitamos todos, no solo el mes)
-    // Usamos filteredExpenses del mes actual para el pie/bar,
-    // pero para línea construimos desde expenses de toda la vida
-    // Por simplicidad usamos los gastos disponibles agrupados por mes
-    return months.map(m => {
-      const row = { mes: m.label }
-      pieData.forEach(cat => { row[cat.name] = 0 })
+    // Todas las categorías raíz con gastos en el período histórico (respetando checkboxes)
+    const historicalFiltered = historicalExpenses.filter(e => checked.has(e.category_id))
 
-      filteredExpenses
+    // Recolectar categorías raíz presentes en el histórico
+    const rootsInHistory = {}
+    historicalFiltered.forEach(e => {
+      let cat = categories.find(c => c.id === e.category_id)
+      while (cat?.parent_id) cat = categories.find(c => c.id === cat.parent_id)
+      if (cat && !rootsInHistory[cat.id]) rootsInHistory[cat.id] = { name: cat.name, color: cat.color, icon: cat.icon }
+    })
+
+    const rows = months.map(m => {
+      const row = { mes: m.label }
+      Object.values(rootsInHistory).forEach(cat => { row[cat.name] = 0 })
+
+      historicalFiltered
         .filter(e => e.date >= m.from && e.date <= m.to)
         .forEach(e => {
           let cat = categories.find(c => c.id === e.category_id)
@@ -220,7 +237,9 @@ export default function Dashboard() {
         })
       return row
     })
-  }, [filteredExpenses, pieData, categories, month, year])
+
+    return { rows, cats: Object.values(rootsInHistory) }
+  }, [historicalExpenses, checked, categories, month, year])
 
   // KPIs
   const recurring = expenses.filter(e => e.is_recurring)
@@ -268,17 +287,13 @@ export default function Dashboard() {
 
         {/* Gráfica — ocupa 2/3 */}
         <div className="lg:col-span-2 vault-card space-y-4">
-          {/* Selector tipo de gráfica */}
-          <div className="flex gap-2 flex-wrap">
+          {/* Selector tipo de gráfica — segmented control estilo macOS */}
+          <div className="mac-segment flex-wrap">
             {CHART_TYPES.map(ct => (
               <button
                 key={ct.id}
                 onClick={() => setChartType(ct.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-body transition-all border ${
-                  chartType === ct.id
-                    ? 'bg-vault-gold/10 border-vault-gold/40 text-vault-gold'
-                    : 'border-vault-border text-vault-text-muted hover:border-vault-muted hover:text-vault-text'
-                }`}
+                className={`mac-segment-btn ${chartType === ct.id ? 'is-active' : 'hover:text-vault-text'}`}
                 title={ct.desc}
               >
                 {ct.label}
@@ -329,16 +344,16 @@ export default function Dashboard() {
                 </ResponsiveContainer>
               )}
 
-              {/* Línea — evolución 6 meses */}
+              {/* Línea — evolución 6 meses históricos */}
               {chartType === 'line' && (
                 <ResponsiveContainer width="100%" height={280}>
-                  <LineChart data={monthlyData} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                  <LineChart data={monthlyData.rows} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e1e2a" />
                     <XAxis dataKey="mes" tick={{ fill: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans' }} />
                     <YAxis tickFormatter={fmtShort} tick={{ fill: '#7a7a9a', fontSize: 11, fontFamily: 'DM Mono' }} width={55} />
                     <Tooltip content={<CustomTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'DM Sans', color: '#7a7a9a' }} />
-                    {pieData.map((cat) => (
+                    {monthlyData.cats.map((cat) => (
                       <Line key={cat.name} type="monotone" dataKey={cat.name}
                         stroke={cat.color} strokeWidth={2} dot={{ r: 3, fill: cat.color }}
                         activeDot={{ r: 5 }} />
@@ -347,16 +362,16 @@ export default function Dashboard() {
                 </ResponsiveContainer>
               )}
 
-              {/* Apiladas */}
+              {/* Apiladas — evolución 6 meses históricos */}
               {chartType === 'stacked' && (
                 <ResponsiveContainer width="100%" height={280}>
-                  <AreaChart data={monthlyData} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                  <AreaChart data={monthlyData.rows} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e1e2a" />
                     <XAxis dataKey="mes" tick={{ fill: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans' }} />
                     <YAxis tickFormatter={fmtShort} tick={{ fill: '#7a7a9a', fontSize: 11, fontFamily: 'DM Mono' }} width={55} />
                     <Tooltip content={<CustomTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'DM Sans', color: '#7a7a9a' }} />
-                    {pieData.map((cat) => (
+                    {monthlyData.cats.map((cat) => (
                       <Area key={cat.name} type="monotone" dataKey={cat.name}
                         stackId="1" stroke={cat.color} fill={cat.color}
                         fillOpacity={0.6} strokeWidth={1.5} />
@@ -435,8 +450,8 @@ export default function Dashboard() {
 
 function StatCard({ icon, label, value, accent }) {
   return (
-    <div className={`vault-card flex items-center gap-4 ${accent ? 'border-vault-gold/30' : ''}`}>
-      <div className={`p-2.5 rounded-lg ${accent ? 'bg-vault-gold/10 text-vault-gold' : 'bg-vault-border text-vault-text-muted'}`}>
+    <div className={`vault-card flex items-center gap-4 ${accent ? 'border-vault-gold/25' : ''}`}>
+      <div className={`p-2.5 rounded-xl shadow-mac-inset ${accent ? 'bg-gradient-to-b from-vault-gold/25 to-vault-gold/10 text-vault-gold' : 'bg-white/[0.05] text-vault-text-muted'}`}>
         {icon}
       </div>
       <div>
